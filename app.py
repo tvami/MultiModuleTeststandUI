@@ -100,6 +100,8 @@ logging.config.dictConfig(LOGGING_CONFIG)
 import flask_apps.app_task1    as app_task1
 import flask_apps.app_task2    as app_task2
 import flask_apps.app_task3    as app_task3
+import flask_apps.app_task4    as app_task4
+import flask_apps.app_task5    as app_task5
 import flask_apps.app_daqsummary as app_daqsummary
 
 app = Flask(__name__)
@@ -108,6 +110,8 @@ csrf = CSRFProtect(app)
 app.register_blueprint(app_task1.app, url_prefix='/task1')
 app.register_blueprint(app_task2.app, url_prefix='/task2')
 app.register_blueprint(app_task3.app, url_prefix='/task3')
+app.register_blueprint(app_task4.app, url_prefix='/task4')
+app.register_blueprint(app_task5.app, url_prefix='/task5')
 #app.register_blueprint(app_plot3.app)
 
 app.register_blueprint(app_daqsummary.app)
@@ -169,6 +173,12 @@ def view_logs():
 
     return render_template("logs.html", lines=lines)
 
+@app.route('/api/get_config', methods=['GET'])
+def get_current_config():
+    """
+    提供一個 API 端點，讓外部的自動化腳本可以取得網頁上設定的模組編號
+    """
+    return jsonify(shared_state.CURRENT_CONFIG), 200
 
 
 if __name__ == "__main__":
@@ -180,10 +190,15 @@ if __name__ == "__main__":
                         format=f'%(levelname)-7s%(filename)s#%(lineno)s %(funcName)s() >>> %(message)s',
                         datefmt='%H:%M:%S')
     log = logging.getLogger(__name__)
+    ### the debug reloader restarts the app on any .py change under its folder, and a restart
+    ### kills the lane runs (its children): edits to the run scripts must not restart it
+    _root = os.path.dirname(os.path.abspath(__file__))
+    NO_RELOAD = [os.path.join(_root, 'scripts', '*'), os.path.join(_root, 'external_packages', '*')]
     if DEBUG_MODE:
         shared_state.debug_mode = True
-        app.run(debug=True, port=5005, host='0.0.0.0') ### for test product only use http://127.0.0.1:5005 access this port. http://192.168.o.x:5005 cannot access this port
+        app.run(debug=True, port=5005, host='0.0.0.0', exclude_patterns=NO_RELOAD) ### for test product only use http://127.0.0.1:5005 access this port. http://192.168.o.x:5005 cannot access this port
     else:
         shared_state.debug_mode = False
-        app.run(debug=True, port=5001, host='0.0.0.0') ### for stable product so you can use http://192.16..o.x:5001 access it
+        ### MMTS_PORT lets a second instance run beside the production one on 5001
+        app.run(debug=True, port=int(os.environ.get('MMTS_PORT', 5001)), host='0.0.0.0', exclude_patterns=NO_RELOAD) ### for stable product so you can use http://192.16..o.x:5001 access it
 
